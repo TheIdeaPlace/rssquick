@@ -13,8 +13,8 @@ and stay at 1.4.0.
 - **Coming back to the feed tree returns you to the feed you were on, even inside a folder.**
   After loading a feed that sits in a folder, Shift+Tab from the headlines, or Tab from the
   buttons above the tree, went to the first item in the tree instead of that feed. Shift+Tab from
-  a feed inside a folder now also reaches the buttons above the tree. Thanks to the reader who
-  reported it and found the cause. (#66)
+  a feed inside a folder now also reaches the buttons above the tree. Thanks to a-singer for
+  the report and the diagnosis. (#66)
 
 ## [1.4.1] - 2026-10-22 - Windows only
 
