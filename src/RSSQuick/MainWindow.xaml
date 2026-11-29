@@ -102,10 +102,14 @@
                  TreeView a tab stop in its own right, on top of the item inside it: Shift+Tab out
                  of a panel landed on the bare container, which reports no name, value or state,
                  and the GotFocus handler then pushed focus straight back in - so Shift+Tab looked
-                 like it did nothing at all. TabNavigation="Once" collapses the items to a single
-                 stop; with the container out of the tab order that stop is an item. The tree stays
-                 Focusable so FeedTree.Focus() from F6 and the load path still works, and
-                 FeedTree_GotFocus forwards that focus on to a node. -->
+                 like it did nothing at all. The tree stays Focusable so FeedTree.Focus() from F6
+                 and the load path still works, and FeedTree_GotFocus forwards that focus on to a
+                 node.
+                 TabNavigation is Local, not Once, because only one node is a tab stop (see the
+                 item style): Once would also consult WPF's memory of the last node focused, which
+                 can be a node hidden inside a collapsed folder, and then Tab skips the tree. Not
+                 Continue either: that dissolves the tree as a group, so its TabIndex no longer
+                 places it and its node sorts to the end of the window's ring. -->
             <TreeView Grid.Column="0" Name="FeedTree"
                       SelectedItemChanged="FeedTree_SelectedItemChanged"
                       KeyDown="FeedTree_KeyDown"
@@ -114,15 +118,33 @@
                       GotFocus="FeedTree_GotFocus"
                       TabIndex="4"
                       IsTabStop="False"
-                      KeyboardNavigation.TabNavigation="Once"
+                      KeyboardNavigation.TabNavigation="Local"
                       AutomationProperties.Name="RSS Feed Tree"
                       AutomationProperties.HelpText="Navigate with arrow keys, press Enter to load headlines">
                 <TreeView.ItemContainerStyle>
                     <Style TargetType="TreeViewItem" BasedOn="{StaticResource {x:Type TreeViewItem}}">
-                        <!-- A node is the tab stop, not the tree. Unlike ListBoxItem, TreeViewItem
-                             is not one by default, so taking IsTabStop off the TreeView alone
-                             dropped the whole panel out of the tab ring. -->
-                        <Setter Property="IsTabStop" Value="True"/>
+                        <!-- A node is the tab stop, not the tree, and only one node: the selected
+                             one, or the first while nothing is selected. Tab and Shift+Tab back
+                             into the tree return to the feed you were on at any depth (#66), and
+                             the stop is never a node hidden in a collapsed folder, because
+                             collapsing moves the selection out to the folder.
+                             FeedTreeTabStopConverter has the reasoning. Unlike ListBoxItem,
+                             TreeViewItem is not a tab stop by default, so taking IsTabStop off the
+                             TreeView alone dropped the whole panel out of the tab ring. -->
+                        <Setter Property="IsTabStop">
+                            <Setter.Value>
+                                <MultiBinding Converter="{x:Static local:FeedTreeTabStopConverter.Instance}">
+                                    <Binding Path="IsSelected" RelativeSource="{RelativeSource Self}"/>
+                                    <Binding Path="SelectedItem" RelativeSource="{RelativeSource AncestorType=TreeView}"/>
+                                    <Binding/>
+                                    <Binding RelativeSource="{RelativeSource AncestorType=TreeView}"/>
+                                </MultiBinding>
+                            </Setter.Value>
+                        </Setter>
+                        <!-- TreeViewItem defaults TabNavigation to None, which shuts Tab out of
+                             everything inside a folder: the selected feed in one could never be
+                             reached. Continue makes the whole tree one group. -->
+                        <Setter Property="KeyboardNavigation.TabNavigation" Value="Continue"/>
                         <!-- A TreeViewItem whose header is a data object is named by that object's
                              ToString, which here is the class name: screen readers said
                              "RSSReaderWPF.FeedItem" for every feed and folder. The text shown by

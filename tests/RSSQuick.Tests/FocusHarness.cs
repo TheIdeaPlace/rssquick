@@ -123,7 +123,12 @@ internal sealed class FocusHarness : IDisposable
     public void PressEnterOnFeed(int index)
     {
         FeedTree.UpdateLayout();
-        var node = (TreeViewItem)FeedTree.ItemContainerGenerator.ContainerFromIndex(index)!;
+        PressEnterOnFeed((TreeViewItem)FeedTree.ItemContainerGenerator.ContainerFromIndex(index)!);
+    }
+
+    /// <summary>Presses Enter on a node at any depth, such as a feed inside an expanded folder.</summary>
+    public void PressEnterOnFeed(TreeViewItem node)
+    {
         node.IsSelected = true;
         node.Focus();
         Drain();

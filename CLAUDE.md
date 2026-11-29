@@ -69,7 +69,13 @@ Flow:
 
 ### Accessibility constraints — treat these as load-bearing
 
-- **Neither items control is its own tab stop.** `IsTabStop="False"` on both `FeedTree` and `HeadlinesList`, plus an `ItemContainerStyle` that sets `IsTabStop="True"` on `TreeViewItem` (unlike `ListBoxItem`, it is not one by default). With `TabNavigation="Once"` each panel is a single stop that lands on an item. Setting `IsTabStop="True"` on a container reintroduces the 1.1.0 Shift+Tab bug: focus lands on a container that reports no name, value or state, and the `GotFocus` handler pushes it straight back in, so Shift+Tab appears to do nothing. `tests/RSSQuick.Tests/TabOrderTests.cs` measures this — every test there was verified to fail against the unfixed window.
+- **Neither items control is its own tab stop.** `IsTabStop="False"` on both `FeedTree` and `HeadlinesList`, so each panel is a single stop that lands on an item. The headlines list does it with `TabNavigation="Once"`, every `ListBoxItem` being a stop. The tree is different (#66), and it took two attempts:
+  - **The tree's one stop is its selected node.** `FeedTreeTabStopConverter` binds `TreeViewItem.IsTabStop` to that, or to the first node while nothing is selected (unlike `ListBoxItem`, a `TreeViewItem` is not a stop by default). Collapsing always moves the selection out to the folder, so the stop is always a visible node. The tree is `TabNavigation="Local"`. Every node is `Continue`, because with the default `None` Tab could not reach a selected node inside a folder at all. Don't go back to every node being a stop and letting `Once` remember the last one:
+    - A `TreeViewItem` defaults to `TabNavigation="None"`, so each folder kept that memory itself, and Tab back into the tree went to its first row.
+    - With the nodes `Continue`, the memory moved onto the tree. Then collapsing the folder that held the remembered node, from outside the tree, made Tab skip the tree entirely.
+  - **The first-node fallback is only re-evaluated when containers are made.** `ShowFeedList` replaces the list with Clear and Add, which makes all-new containers. An in-place Insert, Move or Remove at index 0 while nothing is selected would leave the wrong node as the stop, or none.
+  - **Not `Continue` on the tree itself**, which stops it being a group: its `TabIndex` then no longer places it, and its node sorts to the end of the ring. `ReturnToFeedTests` measures all of this.
+  - Setting `IsTabStop="True"` on either container (the TreeView or the ListBox) reintroduces the 1.1.0 Shift+Tab bug: focus lands on a container that reports no name, value or state, and the `GotFocus` handler pushes it straight back in, so Shift+Tab appears to do nothing. `tests/RSSQuick.Tests/TabOrderTests.cs` measures this — every test there was verified to fail against the unfixed window.
 - **Every data-bound item needs a name, twice over.** A `TreeViewItem`, `ListBoxItem` or `ComboBoxItem` built from a data object is named for UI Automation by that object's `ToString` unless its `ItemContainerStyle` binds `AutomationProperties.Name`, and that is the class name: the feed tree shipped in 1.4.0 reading "RSSReaderWPF.FeedItem" for every row, and the Subscribe dialog's folder list once read out a whole record. Bind the name in the container style, and give the model a `ToString` that returns its visible text, for rows a virtualized list has no container for. `AccessibleNameTests` checks both.
 - **The `GotFocus` handlers are guarded on `e.OriginalSource`.** They redirect only focus that landed on the container itself. Without the guard they run for every focus change bubbling through the panel, so each arrow-key step re-focuses the row it just left.
 - `FeedText.CleanTitle()` strips zero-width characters (U+200B/C/D, U+FEFF, U+2060), normalizes exotic spaces (U+00A0, U+2009, U+202F) to plain spaces, replaces control characters with a space, and collapses whitespace. Invisible characters and stray whitespace render as confusing blank cells on a braille display. Do not bypass it for text that reaches a headline.
@@ -210,6 +216,25 @@ so all three platforms ship the same feature version. `ios/scripts/asc.py` does 
 and `ios-testflight-status.yml` reports it read-only - use that rather than guessing what Apple has.
 `ios/scripts/release-testflight.sh <build>` still uploads from the Mac by hand. Read `ios/README.md` first: it lists where iOS deliberately differs from
 the desktop versions, and it has the one-time App Store Connect setup.
+
+## When running in GitHub Actions (`@claude`)
+
+When someone writes `@claude` in an issue or a pull request, Claude Code runs in `claude.yml` on a
+Linux runner. Kelly's own setup isn't there: no user-level instructions, skills or agents, no
+Windows, no Swift toolchain and no screen reader. So:
+
+- **You can't build or test here.** WPF needs Windows and the Apple code needs a Mac. Write the
+  change and its tests, push the branch, and let the pull request's CI (`ci.yml`,
+  `apple-ci.yml`) be the first build. Say so in your reply instead of claiming it works.
+- **Keep to the parity rule above.** A feature request means Windows, macOS and iOS in the same
+  branch. If you can only do part of it, say which platforms are left.
+- **Never touch releases.** Don't push tags, edit `VERSION`, or run or change the release, signing
+  or Store workflows. Publishing waits for Kelly.
+- **Don't push to a branch another session is working on.** If the pull request was opened by a
+  desktop session, answer the question and leave the code to that session unless asked.
+- **End your reply with what a person has to check:** focus and tab order, what NVDA, JAWS or
+  VoiceOver says, and anything only visible in the running app. The accessibility constraints
+  above are the checklist.
 
 ## Historical context
 
