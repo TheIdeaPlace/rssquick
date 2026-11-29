@@ -4,6 +4,18 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.4.2] - 2026-11-29 - Windows only
+
+RSS Quick 1.4.2 is a Windows-only release. The Mac, iPhone and iPad versions have not changed,
+and stay at 1.4.0.
+
+### Fixed
+- **Coming back to the feed tree returns you to the feed you were on, even inside a folder.**
+  After loading a feed that sits in a folder, Shift+Tab from the headlines, or Tab from the
+  buttons above the tree, went to the first item in the tree instead of that feed. Shift+Tab from
+  a feed inside a folder now also reaches the buttons above the tree. Thanks to a-singer for
+  the report and the diagnosis. (#66)
+
 ## [1.4.1] - 2026-10-22 - Windows only
 
 RSS Quick 1.4.1 is a Windows-only release. The Mac, iPhone and iPad versions have not changed,
