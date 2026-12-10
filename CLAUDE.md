@@ -23,7 +23,7 @@ dotnet run
 | `build.cmd test` | `dotnet test tests/RSSQuick.Tests/RSSQuick.Tests.csproj` |
 | `package.cmd [x64\|arm64]` | Installer + portable ZIP into `artifacts/`, and the update feed into `artifacts/releases/`, both architectures by default |
 
-`package.cmd` wraps `build/publish.ps1`, which is PowerShell 5.1-compatible on purpose — there is no pwsh 7 on the dev machine. The installer is Velopack's Setup.exe, built by `vpk pack`; vpk is a local tool pinned in `.config/dotnet-tools.json` and restored by the script, so there is nothing to install.
+`package.cmd` wraps `build/publish.ps1`, which is kept PowerShell 5.1-compatible on purpose, so it runs under Windows PowerShell as well as pwsh 7. The installer is Velopack's Setup.exe, built by `vpk pack`; vpk is a local tool pinned in `.config/dotnet-tools.json` and restored by the script, so there is nothing to install.
 
 Version lives in `VERSION` and nowhere else. `Directory.Build.props` reads it into the assembly version and `build/publish.ps1` reads it for artefact filenames. `build/prepare-release.ps1 <x.y.z>` is the only thing that should write it.
 
