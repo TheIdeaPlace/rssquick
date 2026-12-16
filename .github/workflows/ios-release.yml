@@ -71,7 +71,9 @@ jobs:
   build-upload:
     needs: platforms
     if: needs.platforms.outputs.ship == 'true'
-    runs-on: macos-latest
+    # GitHub's Xcode 27 image (macOS 27). macos-latest is still macOS 26 with Xcode 26, and
+    # App Store Connect requires the iOS 27 SDK from late April 2027.
+    runs-on: xcode-27
     timeout-minutes: 120
 
     steps:
@@ -94,6 +96,12 @@ jobs:
           echo "macOS build: $os_build"
           if printf '%s' "$os_build" | grep -qE '[a-z]$'; then
             echo "::error::The runner is on a beta macOS ($os_build); the App Store would reject this build."
+            exit 1
+          fi
+          sdk="$(xcrun --sdk iphoneos --show-sdk-version)"
+          echo "iOS SDK: $sdk"
+          if [ "${sdk%%.*}" -lt 27 ]; then
+            echo "::error::iOS SDK $sdk is older than the iOS 27 SDK App Store Connect requires. Check runs-on and the Xcode selection."
             exit 1
           fi
 
