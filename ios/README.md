@@ -74,8 +74,8 @@ xcodebuild -project ios/RSSQuick.xcodeproj -scheme RSSQuick -destination 'generi
 ## Releasing to TestFlight
 
 The team is `P887QF74N8`, the bundle ID `com.kellylford.rssquick` (the same ID the macOS app
-uses), and signing is automatic, as in Scores and FastWeather. The version comes from `VERSION`
-at the repository root.
+uses). Signing is automatic in the project; the GitHub release signs only when it exports, as
+described below. The version comes from `VERSION` at the repository root.
 
 ### Once, in the Apple portals
 
@@ -121,6 +121,19 @@ build uploaded but distributing it failed, for example because it took too long 
 run it again with **only_distribute** and that build's number. That distributes the existing
 build without building a new one. Only one run goes at a time.
 
+To try the build and its signing without releasing anything, run it by hand with **trial_run**.
+It builds, signs and has Apple validate the app, then stops: nothing is uploaded, no tester gets
+anything, and the build number isn't used up.
+
+**Signing leaves nothing behind.** The archive step has signing off and doesn't get the API key.
+With automatic signing it had Apple issue a new "Apple Development: Created via API" certificate
+on every run, and nothing removed them, until the account reached its limit and builds failed.
+Don't add `-allowProvisioningUpdates` back to that step. `ios/scripts/release_signing.py` gives
+the export what an unsigned archive leaves out, then checks the exported app's signature. It has
+to be updated if the app gains an entitlements file, an extension or a framework, and stops the
+run until it is. The run also counts the account's certificates before and after signing, and
+warns if one was added; it never removes any.
+
 `ios-testflight-status.yml`, run by hand, is read-only. For every build it lists the version,
 processing state and Beta App Review state; it also lists the App Store versions and each
 TestFlight group with its public link. Run it from the Actions tab, or with
@@ -137,7 +150,7 @@ this repository:
 
 - `NOTARY_KEY_ID`, `NOTARY_ISSUER_ID` and `NOTARY_KEY_P8`: the App Store Connect API key
   `38ANZ53D9L`, the same one the macOS release uses. It has the **Admin** role, which this
-  needs: automatic signing creates the App Store provisioning profile with it, and distributing
+  needs: the export step creates the App Store provisioning profile with it, and distributing
   manages groups and submits builds.
 - `IOS_DIST_CERT_P12` and `IOS_DIST_CERT_PASSWORD`: the Apple Distribution certificate, not the
   Developer ID certificate the Mac build uses.

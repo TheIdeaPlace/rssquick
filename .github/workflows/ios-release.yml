@@ -41,6 +41,10 @@ on:
         description: 'With only_distribute: the build number to distribute, for the version in VERSION'
         type: string
         required: false
+      trial_run:
+        description: 'Trial run: build, sign and validate, then stop. Nothing is uploaded or sent to testers, whatever the other boxes say'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -172,11 +176,22 @@ jobs:
           rm -f "$RUNNER_TEMP/dist.p12"
           security find-identity -v -p codesigning "$keychain"
 
-      - name: Archive
+      # Read-only. The list it saves is compared after signing, below.
+      - name: Count the account's certificates
+        id: certificates
         if: ${{ !inputs.only_distribute }}
+        continue-on-error: true
         env:
           ASC_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
+        run: |
+          "$RUNNER_TEMP/asc/bin/python" ios/scripts/asc.py certificates --save "$RUNNER_TEMP/certificates.json"
+
+      # Signing is off here on purpose, and the API key isn't passed. With automatic signing, this
+      # step had Apple issue a new development certificate on every run, until the account reached
+      # its limit. The export step does the real signing, with the imported certificate.
+      - name: Archive
+        if: ${{ !inputs.only_distribute }}
         run: |
           set -euo pipefail
           xcodebuild \
@@ -185,13 +200,12 @@ jobs:
             -configuration Release \
             -destination 'generic/platform=iOS' \
             -archivePath "$RUNNER_TEMP/RSSQuick.xcarchive" \
-            -allowProvisioningUpdates \
-            -authenticationKeyPath "$ASC_KEY_PATH" \
-            -authenticationKeyID "$ASC_KEY_ID" \
-            -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+            CODE_SIGNING_ALLOWED=NO \
             MARKETING_VERSION="${{ steps.version.outputs.version }}" \
             CURRENT_PROJECT_VERSION="${{ steps.build.outputs.number }}" \
             clean archive
+          # The export reads the app's identifiers from the archive's signature.
+          python3 ios/scripts/release_signing.py prepare "$RUNNER_TEMP/RSSQuick.xcarchive"
 
       - name: Export the .ipa
         if: ${{ !inputs.only_distribute }}
@@ -210,23 +224,46 @@ jobs:
             -authenticationKeyIssuerID "$ASC_ISSUER_ID"
           ls -lh "$RUNNER_TEMP/export/"
 
+      - name: Check the signature
+        if: ${{ !inputs.only_distribute }}
+        run: |
+          set -euo pipefail
+          ipa="$(find "$RUNNER_TEMP/export" -maxdepth 1 -name '*.ipa' | head -1)"
+          [ -n "$ipa" ] || { echo "::error::No .ipa was produced."; exit 1; }
+          python3 ios/scripts/release_signing.py verify "$ipa"
+
+      # A warning, not a failure: another app's build could add one meanwhile.
+      - name: Check that signing added no certificate
+        if: ${{ !cancelled() && !inputs.only_distribute && steps.certificates.outcome == 'success' }}
+        env:
+          ASC_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
+        run: |
+          "$RUNNER_TEMP/asc/bin/python" ios/scripts/asc.py certificates --compare "$RUNNER_TEMP/certificates.json" \
+            || echo "::warning::The account's certificates changed during this run, or couldn't be read. See this step's log."
+
       - name: Validate and upload
         if: ${{ !inputs.only_distribute }}
         env:
           ASC_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
+          TRIAL_RUN: ${{ inputs.trial_run }}
         run: |
           set -euo pipefail
           ipa="$(find "$RUNNER_TEMP/export" -maxdepth 1 -name '*.ipa' | head -1)"
           [ -n "$ipa" ] || { echo "::error::No .ipa was produced."; exit 1; }
           xcrun altool --validate-app -t ios -f "$ipa" --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID"
+          if [ "$TRIAL_RUN" = true ]; then
+            echo "::notice::Trial run: the build was signed and validated, and nothing was uploaded."
+            exit 0
+          fi
           xcrun altool --upload-app -t ios -f "$ipa" --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID"
 
       # TestFlight's "What to Test": ios/WhatToTest.txt, written for iPhone and iPad testers.
       # The CHANGELOG is only the fallback - it is mostly Windows and Mac news, which is noise to
       # someone trying the app on a phone. Update WhatToTest.txt when the iOS app changes.
       - name: Write the release notes
-        if: github.event_name == 'push' || inputs.distribute || inputs.only_distribute
+        if: ${{ !inputs.trial_run && (github.event_name == 'push' || inputs.distribute || inputs.only_distribute) }}
         run: |
           set -euo pipefail
           version="${{ steps.version.outputs.version }}"
@@ -242,7 +279,7 @@ jobs:
           wc -c "$RUNNER_TEMP/whats-new.txt"
 
       - name: Send to external testers
-        if: github.event_name == 'push' || inputs.distribute || inputs.only_distribute
+        if: ${{ !inputs.trial_run && (github.event_name == 'push' || inputs.distribute || inputs.only_distribute) }}
         env:
           ASC_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
