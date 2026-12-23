@@ -122,8 +122,10 @@ run it again with **only_distribute** and that build's number. That distributes 
 build without building a new one. Only one run goes at a time.
 
 To try the build and its signing without releasing anything, run it by hand with **trial_run**.
-It builds, signs and has Apple validate the app, then stops: nothing is uploaded, no tester gets
-anything, and the build number isn't used up.
+It builds, signs and has Apple validate the app, then stops: nothing goes to App Store Connect, no
+tester gets anything, and the build number isn't used up. The signed `.ipa` is still kept with the
+run on GitHub. Don't start one while a release is waiting for its turn: GitHub keeps only one
+waiting run, and a newer one replaces it.
 
 **Signing leaves nothing behind.** The archive step has signing off and doesn't get the API key.
 With automatic signing it had Apple issue a new "Apple Development: Created via API" certificate

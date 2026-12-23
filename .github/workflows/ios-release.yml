@@ -66,6 +66,11 @@ jobs:
       ship: ${{ steps.read.outputs.ship }}
     steps:
       - uses: actions/checkout@v7
+      - name: Refuse a trial run of nothing
+        if: ${{ inputs.trial_run && inputs.only_distribute }}
+        run: |
+          echo "::error::trial_run and only_distribute can't be used together: one sends nothing out, the other only sends out a build that exists."
+          exit 1
       - id: read
         run: |
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then ship="$(build/release-platforms.sh ships ios)"; else ship=true; fi

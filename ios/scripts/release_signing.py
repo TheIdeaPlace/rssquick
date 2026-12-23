@@ -102,6 +102,7 @@ def verify(ipa):
             z.extractall(tmp)
         app = the_app(os.path.join(tmp, "Payload"))
         problems = []
+        codesign("--verify", "--strict", app)
         # codesign describes the signature on stderr.
         about = codesign("-dvv", app).stderr.decode(errors="replace")
         if "Authority=Apple Distribution:" not in about:
