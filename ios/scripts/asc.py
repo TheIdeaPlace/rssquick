@@ -26,6 +26,10 @@ Commands:
         version. Build numbers then only ever go up, so a new build can never collide with an
         old one - including builds uploaded by hand from a Mac with release-testflight.sh.
 
+    asc.py certificates [--save FILE] [--compare FILE]
+        How many signing certificates of each type the account has. Read-only. --save keeps the
+        list; --compare exits with status 1 if a certificate was added since that list.
+
     asc.py distribute --version 1.2.0 --build 3 [--group External] [--whats-new FILE]
         Waits for that build to finish processing, sets its "What to Test" text, adds it to the
         external group (creating the group, with a public link, if there is none), and submits
@@ -35,9 +39,11 @@ Nothing here prints the key or the token. Needs PyJWT, cryptography and requests
 """
 
 import argparse
+import json
 import os
 import sys
 import time
+from collections import Counter
 
 import jwt
 import requests
@@ -199,6 +205,39 @@ def next_build_number(client, _args):
     print(highest_build_number(client, app) + 1)
 
 
+# ── certificates ────────────────────────────────────────────────────────────
+
+
+def list_certificates(client):
+    """Every signing certificate on the account, as {id: type}, following every page."""
+    found = {}
+    page = client.get("/certificates", **{"limit": 200, "fields[certificates]": "certificateType"})
+    while True:
+        found.update((c["id"], c["attributes"]["certificateType"]) for c in page["data"])
+        following = page.get("links", {}).get("next")
+        if not following:
+            return found
+        page = client.request("GET", following.removeprefix(API))
+
+
+def certificates(client, args):
+    # Types and counts only: this prints into public logs.
+    now = list_certificates(client)
+    for kind, count in sorted(Counter(now.values()).items()):
+        print(f"  {kind}: {count}")
+    print(f"  total: {len(now)}")
+    if args.save:
+        with open(args.save, "w", encoding="utf-8") as f:
+            json.dump(now, f)
+    if args.compare:
+        with open(args.compare, encoding="utf-8") as f:
+            before = json.load(f)
+        added = Counter(kind for cid, kind in now.items() if cid not in before)
+        if added:
+            sys.exit("Added since the first count: " + ", ".join(f"{n} {kind}" for kind, n in sorted(added.items())))
+        print("No certificate was added.")
+
+
 # ── distribute ──────────────────────────────────────────────────────────────
 
 
@@ -342,6 +381,9 @@ def main():
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("status")
     commands.add_parser("next-build-number")
+    c = commands.add_parser("certificates")
+    c.add_argument("--save", metavar="FILE")
+    c.add_argument("--compare", metavar="FILE")
     d = commands.add_parser("distribute")
     d.add_argument("--version", required=True)
     d.add_argument("--build", required=True)
@@ -351,7 +393,8 @@ def main():
     args = parser.parse_args()
 
     client = Client()
-    {"status": status, "next-build-number": next_build_number, "distribute": distribute}[args.command](client, args)
+    {"status": status, "next-build-number": next_build_number, "certificates": certificates,
+     "distribute": distribute}[args.command](client, args)
 
 
 if __name__ == "__main__":
